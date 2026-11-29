@@ -617,7 +617,7 @@ const mounted = mountDemo({
     'SW Dice Over’s clip is the kit’s generated one, premultiplied, or your own image or video; its whole texture is used (ClipScale 1), where a host may pad it.',
     'The plugin draws into a framebuffer of the page’s, as into a host’s, and the page copies it to the canvas. SW Polyhedral’s output is straight colour with alpha, as Resolume reads a source’s, so the copy premultiplies it (the canvas is premultiplied); SW Dice Over’s is premultiplied in and out, as Resolume’s effects are, and is copied as it is.',
     'Switching the Plugin dropdown is a new instance at that constructor’s defaults, as in Resolume; Texture is shown as two rows of the same name because the effect’s list has one more element, Clip, and the kit’s dropdowns have a fixed list.',
-    'The plugin itself has never been loaded into Resolume (its README’s Status says so). Its harness, polytest, renders the same classes headlessly and checks the result shown, read back out of the pixels, against the one asked for; that harness, not this page, is the reason to believe it.',
+    'Resolume has only driven the plugin itself through Arena’s REST API: on macOS, Arena 7.29 loaded both plugins, listed and recalled their presets and drew each as a still; on Windows, a v0.1.0 build ran in Arena 7.27.1 on software rendering. None of it was watched moving (its README’s Status says more). Its harness, polytest, renders the same classes headlessly and checks the result shown, read back out of the pixels, against the one asked for; that harness, not this page, is the reason to believe it.',
   ],
 
   createRenderer: (gl) => {

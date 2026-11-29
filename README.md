@@ -1,11 +1,14 @@
 # polyhedral
 
 > **AI-assisted project.** This codebase was created with [Claude](https://claude.com/claude-code)
-> (Anthropic), directed and reviewed by a human author. It's **never been loaded into
-> Resolume on macOS**; on Windows a build of this release loads, registers and renders in
-> Resolume Arena 7.27.1, but on software rendering with no GPU. Everything else is measured by
-> an offline harness that drives the real plugin classes in a headless GL context. The full
-> rundown, and the list of things I haven't tried yet, is under [Status](#status).
+> (Anthropic), directed and reviewed by a human author. In Resolume on macOS it's only been
+> driven through Arena's REST API: v0.1.1 loads both plugins in Arena 7.29, and their ten
+> presets are listed, recalled exactly and drawn there as stills on a test picture, never
+> watched moving. On Windows a build of v0.1.0 loads, registers and renders in Resolume Arena
+> 7.27.1, but on software rendering with no GPU; v0.1.1 on Windows: WINDOWS_PENDING.
+> Everything else is measured by an offline harness that drives the real plugin classes in a
+> headless GL context. The full rundown, and the list of things I haven't tried yet, is under
+> [Status](#status).
 
 Polyhedral dice for Resolume Arena and Avenue, as two FFGL plugins: **SW Polyhedral**, a
 source that throws a d4, d6, d8, d10, d12, d20 or d100 onto the table, and
@@ -144,7 +147,7 @@ behind it, galaxy d10s on the wooden table. Rendered by `polytest`.</sub>
 - **Over only:** Mix. The effect's Table *None* is the clip, with the dice's
   shadows on it.
 
-**Fonts travel by name, from the next release.** Each family in the Font dropdown
+**Fonts travel by name, from v0.1.1.** Each family in the Font dropdown
 carries a number made from its name rather than its place in *this* machine's list,
 and that number is what Arena saves, so a composition finds the same family on a
 rig with a different set of fonts. On one without it, the numbers fall back to the
@@ -159,23 +162,93 @@ way v0.1.0 read it: names' numbers start at 65,536, so a place can't be mistaken
 for one. Arena's list will show nothing picked for it, as for any number none of
 its entries has; pick the font again and save, and from then on it goes by name.
 
+## Presets in Resolume's preset menu
+
+From v0.1.1, Resolume's own preset menu (the dropdown at the top of the panel) has
+five presets for each plugin. Polyhedral has no Preset control, so all ten are
+Arena-only. SW Polyhedral's, under Sources:
+
+- **Casino Red**: glossy red plastic, white numbers, pips on the d6 and a dot after
+  6 and 9, on the green felt.
+- **Crystal**: a blue Gem with white numbers, the far faces' showing through, and
+  no table.
+- **Brass**: polished brass with the numbers engraved in near-black, dropped from
+  above with a low bounce onto the wooden table.
+- **Nebula**: a dark blue Galaxy with violet nebulae and white numbers, thrown from
+  the left with more spin, and no table.
+- **Neon Wire**: a cyan Wireframe with pink numbers, a livelier bounce, no shadow
+  and no table.
+
+SW Dice Over's, under Video Effects:
+
+- **Marble and Gold**: the look of the defaults, set explicitly: red marble with
+  cream veins and gold numbers, the clip as the table.
+- **Clip Faces**: the clip on every face (Texture *Clip*), with bolder white
+  numbers.
+- **Ghost Glass**: a near-clear Gem with dark numbers, dropped from above with a
+  softer bounce.
+- **Gold Coin**: gold Metal with the numbers engraved in dark brown, thrown from the
+  right with a low bounce.
+- **Neon Wire**: the source's Neon Wire, over the clip.
+
+`presets/arena.json` has the exact names and values; [Controls](#controls) says
+what each control does.
+
+There's nothing to install: the first time Arena or Avenue loads either plugin, it
+writes all ten into `Documents/Resolume Arena/Presets/Sources/SW Polyhedral/` and
+`Documents/Resolume Arena/Presets/Video Effects/SW Dice Over/` (Avenue's own folders
+in Avenue) before Resolume reads them. Loaded anywhere but Resolume, it writes
+nothing. A preset sets the look and how the dice leave the hand (Throw, Spin,
+Bounce). None touches what's thrown and how it lands (Die, Count, Roll Time, Result,
+Fixed Total, Seed, Auto Roll, Interval), your framing (Size, Camera Angle), the
+things that belong to one machine (Font, Font File, Font Name, Texture File), or,
+on the effect, Mix and Arena's Opacity. Polyhedral only replaces a preset it wrote
+and you haven't changed: edit one and yours stays, delete one and it stays gone.
+Delete the `SW Polyhedral` or `SW Dice Over` folder to get its presets back, or set
+`STOATWORKS_ARENA_PRESETS=off` to stop it writing anything.
+
 ## Status
 
-**v0.1.0, released 2026-10-04, and still early days.** User guide:
+**v0.1.1, and still early days.** v0.1.0 came out on 4 October 2026. User guide:
 [stoatworks-labs.com/software/polyhedral/guide](https://stoatworks-labs.com/software/polyhedral/guide/).
+v0.1.1 adds the presets above, fonts by name (Controls above), and:
 
-**On main, not released yet:** a font picked from the list is saved as a number
-made from its name, not its place in the list (Controls above), so it survives a
-move to a machine with other fonts, and a composition saved by v0.1.0 opens as it
-did. `polytest --fonts` checks it; Polyhedral's build of it hasn't been in Arena.
+- **SW Polyhedral's die edges are no longer darkened.** Resolume reads a source's
+  output as straight alpha, and v0.1.0 wrote premultiplied colour, so every
+  part-covered pixel at a die's edge came out darker than the die (248 of 248 in the
+  harness's test, the worst by 0.698), which shows over whatever's under a Table
+  *None* layer. SW Dice Over was right already and hasn't changed.
+- **Every view shows the same throw.** Resolume draws each moment more than once,
+  for its preview, its output and its thumbnails, and each of those draws used to
+  move a throw on; in a host that never sends a time, every draw stepped it. Now
+  only the first draw of a moment counts.
+- **It gives Resolume's drawing state back as it found it**, from InitGL, every draw
+  and DeInitGL. v0.1.0 unbound the host's vertex array and buffer in InitGL, and its
+  program and the textures on units 0–3 in every draw, and Resolume's own settings
+  could change its picture.
+- **One planner thread per instance**, made at the first throw, instead of a thread
+  for every throw; a newer Roll cancels the throw still being planned.
+- **Loading no longer runs a shell command.** Making the log folder forked a shell
+  inside Resolume, and on macOS a quote in your home folder's name stopped the log
+  being written; the folder is now made without one. The first instance in a
+  session still reads the names of your installed fonts for the Font list (11–12 ms
+  for 307 families on this Mac), because a dropdown's entries can only be declared
+  when the plugin is made; later instances take 13–19 µs. Inside Resolume the first
+  instance also installs the presets.
 
-It's **never been loaded into Resolume on macOS**. `oxbow probe` reads the
-bundles as a host does (`SW Polyhedral` / `PY01` / source, `SW Dice Over` /
-`PY02` / effect) and `oxbow selftest` renders 120 frames through each. Built and
-measured on macOS (Apple Silicon); no OpenFX port, no presets.
+**macOS, v0.1.1 in Resolume Arena 7.29**: Resolume has only driven it through
+its REST API. Both plugins load, and every one of the ten presets is listed under
+its plugin and recalls exactly the values `presets/arena.json` asks for, read back
+through the API. Each was drawn there as a still on a test picture; none was
+watched moving, so the fixes above are proven by the harness, not in Resolume.
 
-**Windows, in Resolume Arena 7.27.1** (win-lab, Mesa llvmpipe, no GPU,
-2026-10-04): a CI build of this source loads from Extra Effects, `SW Polyhedral`
+`polytest --fonts` checks fonts by name; no composition has been saved and reopened
+with them in Arena. `oxbow probe` reads the bundles as a host does (`SW Polyhedral` /
+`PY01` / source, `SW Dice Over` / `PY02` / effect) and `oxbow selftest` renders 120
+frames through each. Built and measured on macOS (Apple Silicon); no OpenFX port.
+
+**Windows, v0.1.0 in Resolume Arena 7.27.1** (win-lab, Mesa llvmpipe, no GPU,
+2026-10-04): a CI build of v0.1.0 loads from Extra Effects, `SW Polyhedral`
 registers as `PY01`, a source, and `SW Dice Over` as `PY02`, an effect; all 47
 and 49 host controls match the declaration (the two names at Resolume's length
 limit complete); both render with a font and a picture loaded from file
@@ -186,7 +259,7 @@ Time, Interval, Throw, Spin and Bounce act only during a throw, and the gate nev
 presses Roll. On llvmpipe the first instance after Arena starts holds Arena's REST
 API for about 50 s, most likely the shader being compiled in software; I haven't
 timed a GPU's compiler. Software rendering says nothing about a GPU or about
-speed.
+speed. v0.1.1 on Windows: WINDOWS_PENDING.
 
 What's measured, on this Mac:
 
@@ -207,7 +280,12 @@ What's measured, on this Mac:
 | determinism | the same seed and roll: identical keyframes, byte for byte |
 | tables | every face loop, the rotation groups' order, each number's slot and up vector and every label: **identical** from arm64 with fused multiply-adds, arm64 without, and x86_64, so both halves of the universal bundle and the browser demo print every number the same way up |
 | data | the shader's row constants and the C++ layout agree, read back through the GPU bit for bit |
-| GL state | viewport, vertex array, array buffer, program, unit, framebuffer, blend, scissor, unpack alignment, clear colour, ten texture units, both plugins |
+| GL state | from v0.1.1, a host state that is none of the defaults (blend, depth test, scissor and culling on, its own program, vertex array, buffers, framebuffers and textures, pixel buffers bound, odd row lengths) comes back unchanged from InitGL, seven draws (a roll, a new die, a new number size) and DeInitGL, both plugins, and **0 of 6** pictures drawn over it differ from a clean run's. v0.1.0 changed it in InitGL and in 7 of 7 draws, and 6 of 6 pictures differed |
+| alpha | from v0.1.1, the source over Table *None*: 248 part-covered edge pixels carry the die's own colour at any alpha, **0** darkened (v0.1.0: 248, worst by 0.698); the Over on a keyed clip is premultiplied in every pixel and leaves the clip alone away from the dice |
+| planner thread | from v0.1.1, constructors start no thread; five throws, and eight presses on eight frames, start **1** (v0.1.0: 5, and 13); a newer request drops the throw being planned; deleted mid-plan, the destructor joins it in 1.3 ms |
+| repeat draws | from v0.1.1, each instant drawn three times, on Resolume's milliseconds (the repeats early in the frame, and late), a seconds clock, and no SetTime at all: **0 of 170** repeat draws move the throw in each, the unit settles by frame 4 where there is one, and the dice land at Roll Time (v0.1.0: 8 of 170 moved on Resolume's clock, and 170 of 170 with the repeats late or no SetTime). A 90-frame film drawn once and drawn three times an instant is the same, byte for byte, for both plugins |
+| construction | the process's first constructor 11–12 ms (it reads 307 font families' names for the Font list), every later one 13–19 µs; no constructor makes a folder outside Resolume; the log folder is made through a path with quotes in it (v0.1.0: not made) |
+| Arena presets | from v0.1.1, the preset XML compiled into both plugins is what `presets/arena.json` says (the preset kit's `build . --check`) |
 | negative controls | **10** deliberately wrong models, **all 10** detected |
 | mutants | **6** one-character changes (two GLSL, four C++), **all 6** caught |
 | dead controls | **43** parameters over both plugins, all live |
@@ -216,19 +294,26 @@ Render cost (`polytest --bench`, mid-throw, felt table and shadows, the median
 frame on an Apple M-series GPU, the range over two runs on a machine shared
 with other builds): one marble d20 **0.7–1.5 / 1.0–1.7 / 2.3–2.5 ms** at
 720p / 1080p / 4K; six gem d20s **1.8–2.3 / 3.5 / 8–10.5 ms**; six d100 pairs
-(twelve dice) **2.5–2.7 / 3.5–4.0 / 11.3–11.7 ms**. Planning a throw runs on a
-worker thread, so the roll starts a frame or two after the press: **0.5 ms**
+(twelve dice) **2.5–2.7 / 3.5–4.0 / 11.3–11.7 ms**. Planning a throw runs on the
+instance's worker thread, so the roll starts a frame or two after the press: **0.5 ms**
 for one die, **12 ms** for six (worst 15), **28–30 ms** for twelve (worst 70),
 most of it rethrowing cocked dice.
 
 What **isn't** verified yet:
 
-- **Never in Resolume on macOS, and on Windows only on software rendering.**
-  Nothing here has met Arena's clock through a real throw, the order Arena restores
-  parameters in from a saved composition, or any real GPU but mine.
+- **In Resolume, only driven through Arena's REST API.** On macOS, v0.1.1 loads in
+  Arena 7.29 and its presets list, recall and draw as stills; on Windows, v0.1.0 ran
+  only on software rendering (v0.1.1 on Windows: WINDOWS_PENDING). Nothing here has
+  met Arena's clock through a real throw, the order Arena restores parameters in
+  from a saved composition, or any real GPU but mine. The v0.1.1 fixes are proven by
+  the harness against what Arena does, not watched in Arena.
+- **Moving Size or Camera Angle after a throw strands the dice.** It reframes the
+  table at once, but the thrown dice stay where the old framing's walls put them
+  until the next Roll: three d20s thrown with the Size slider at 0.3, then moved to
+  0.95, left none of the dice in shot. Not fixed in v0.1.1. Roll again after reframing.
 - **The font fix rests on Knockout's test.** Knockout did fonts the way v0.1.0
   does, and Arena 7.28.1 on a Mac saved a picked one as its place in the list. Its
-  fix, the number made from the name that main now has too, came back as the same
+  fix, the number made from the name that v0.1.1 now has too, came back as the same
   family in Arena on a different set of fonts. Polyhedral's own build of it is
   checked by `polytest --fonts` only.
 - **Real dice are quick.** A 20 mm die thrown across a frame-sized table is
@@ -286,6 +371,10 @@ throw on the render thread so every run is the same run:
     ./build/polytest --physics        parabola, energy, restitution
     ./build/polytest --determinism --fonts --defaults --names --data
     ./build/polytest --over-check --state --resize
+    ./build/polytest --alpha          the source's straight alpha, the Over's premultiplied
+    ./build/polytest --worker         one planner thread per instance
+    ./build/polytest --clock          repeat draws and the clock's unit, four host clocks
+    ./build/polytest --construct      the constructor's cost (a process of its own)
     ./build/polytest --negative       every check above against a wrong model
     ./build/polytest --offline        the no-GL subset and its negative controls (what CI runs)
     tools/mutate.sh                 one character changed, a check must fail
@@ -294,7 +383,9 @@ throw on the render thread so every run is the same run:
     tools/verify.sh                 all of it, in about a minute and a half
 
 `--set` takes an option by its name or its index, and refuses a value that's
-neither (cue sheets take numbers only). Filming uses the fleet's frame format
+neither (cue sheets take numbers only). `--repeat N` draws every frame N times at
+one host time, as Resolume does; verify.sh films a throw both ways and requires
+the same bytes, and checks the compiled-in presets against `presets/arena.json`. Filming uses the fleet's frame format
 and cue sheets (a press of Roll is three cues, 0 1 0, or `--roll N`):
 
     ./build/polytest --film 300 --size 1280x720 --roll 10 --set "Table=1" \

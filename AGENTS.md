@@ -3,6 +3,12 @@
 The why. `CLAUDE.md` is the command reference; `README.md` is for people who
 will use the plugin. This file is for whoever changes it next.
 
+Public at github.com/stoatworks-labs/polyhedral, released at **v0.1.0** on
+2026-10-04. **v0.1.1** adds fonts by name, Arena-native presets (five per plugin,
+below) and the fixes under "Resolume's habits, found for v0.1.1" in the traps. On
+macOS Resolume has only driven it through its REST API (the presets).
+v0.1.1 on Windows: WINDOWS_PENDING.
+
 ## The idea
 
 Allan asked (2026-10-04) for a plugin that rolls polyhedral dice: the usual
@@ -40,7 +46,15 @@ landing within a float rounding of it).
     Labels.*      laying a number out in a slot (shared with the harness)
     Picture.*     the Texture File through stb_image
     Shaders.*     one fragment pass: ray/polytope slabs, numbers, materials
-    Dice.*        the plugin: parameters, clock, camera + arena, uploads, draw
+    Dice.*        the plugin: parameters, clock (with the repeat guard), camera +
+                  arena, uploads, draw; PlanWorker, the one planner thread
+    GLState.h     HostGLState: the host's GL state saved on entry to InitGL,
+                  ProcessOpenGL and DeInitGL and put back on every return
+    Diag.*        the log; folder by mkdir(2), opened by InitGL (or the preset
+                  installer's first line)
+    ArenaPresets.*  the fleet kit's preset installer, vendored (never edit here)
+    presets/      arena.json (hand-written), arena-schema.json (harvested),
+                  arena/**.xml (built by the kit, compiled in, committed)
     tools/polytest  the harness
 
 ## Decisions
@@ -91,7 +105,9 @@ landing within a float rounding of it).
   2026-11-02 so an old composition opens as it always has, not as the built-in
   face; a small number can't be told from a hash otherwise.
 - **No presets, no audio trigger, no total readout** in 0.1.0. All three are
-  obvious next steps; none is needed for the request.
+  obvious next steps; none is needed for the request. v0.1.1 adds ten
+  Arena-native presets in Resolume's own menu, but still no Preset control (see
+  *Arena-native presets*).
 - **`StoatworksAbout.h`, `ATTRIBUTIONS.md` and the issue forms are
   generated** by stoatworks-backend's `sync-about.py`, `sync-attributions.py`
   and `sync-issue-templates.py`; edit the masters there, never the copies.
@@ -232,6 +248,103 @@ frame often rest the same way round, give or take the three symmetries that
 carry one face onto another. That is physics, not a bug, but three natural 20s
 that rest alike read as one throw replayed: the video's Fixed beat uses Seed 8.
 
+### Resolume's habits, found for v0.1.1
+
+Each was a real defect, and each has a check that fails on v0.1.0's code (the
+figures in brackets are v0.1.0's).
+
+**A source must write straight alpha.** Resolume reads a source's output as
+straight alpha and an effect's as premultiplied. The fragment pass ended
+premultiplied for both, so on SW Polyhedral every part-covered pixel at a die's
+edge over Table None (and the wireframe's glow) was darkened by its coverage
+twice: a dark fringe. **The source now writes `vec4( straight, acc.a )`; only the
+effect premultiplies**, the dice over the premultiplied clip, as before. Opaque
+pixels are unchanged. `--alpha` holds the source's 248 part-covered edge pixels
+to the die's colour at any alpha (248 darkened, worst by 0.698) and every pixel
+of the Over on a keyed clip premultiplied, the clip untouched away from the dice.
+The demo page premultiplies the source's output on its way to the canvas.
+
+**Repeat draws moved the throw.** Resolume draws each instant two or more times
+(output, preview, thumbnails) at one SetTime. **The fleet's repeat guard is in
+Dice's clock** (`IsRepeatDraw`): a draw whose host time moved by less than
+`kRepeatSeconds` (0.0005 s; before the unit is voted, by exactly nothing) is the
+last instant again and moves nothing, not the clock and not the readings the
+next frame and the next vote are measured from, for up to `kMaxRepeats` (8) in a
+row; past that the clock is stopped and every draw counts again. The unit vote
+is taken only between counted draws. With no SetTime at all the plugin runs on
+the wall clock, which moves between the draws of one instant, so there the
+guard measures the wall step. `--clock` draws each instant three times on four
+host clocks (Resolume's ms with the repeats 0.3 ms apart, ms with them late in
+the frame, seconds, and none): 0 of 170 repeats move the throw in each (8 of 170
+on the first and third; 170 of 170, with 120 extra pictures, on the second, whose
+unit was never voted, and the fourth). The wall-to-host
+switch was already right: the largest step is one frame. verify.sh's "Repeat
+draws" films 90 frames through a throw once and three times an instant, both
+plugins, and requires the same bytes.
+
+**The host's GL state came back changed.** Up to 0.1.0 only ProcessOpenGL was
+guarded, and not wholly: `ffglex::Scoped*` reset to 0 rather than to what was
+bound, so building the quad in InitGL left the host's vertex array and array
+buffer at 0, the shader binding left the program at 0, and the draw unbound units
+0-3 by hand. **`HostGLState` (`GLState.h`, the fleet's) wraps InitGL, every
+ProcessOpenGL and DeInitGL**: viewport, clear colour, blend (and its function),
+depth, scissor, cull, program point size, program, vertex array, array buffer,
+pack and unpack buffers and row lengths, the draw and read framebuffers, the
+active unit and units 0-3, saved on entry and put back on every return, the
+early failures included; and no blend, depth, scissor or cull, unit 0 active and
+no pixel buffer for the pass. `--state` dirties all of it (and ten units, the
+sixth active) and compares against a clean run: InitGL (vertex array, array
+buffer, unit 5 wrong), seven draws (7 of 7 left the program, units 0-3 and 5
+wrong; 6 of 6 pictures differed) and DeInitGL, both plugins, now nothing wrong
+and 0 of 6 pictures different.
+
+**A thread per throw.** The planner ran on `std::async`, one thread per Roll, and
+a press while a throw was still being planned left the old one running to its
+next cancellation poll beside the new one; thread creation, which can throw, sat
+in the host's render call. **`PlanWorker` (Dice.h) is one thread per instance**,
+started by the first roll planned off the render thread (never by the
+constructor, and a thread that will not start falls back to planning on the
+caller's), with one job slot: a new request replaces one still queued and
+cancels the one being planned, whose plan is dropped by ticket. The render
+thread never waits on it. The destructor cancels (polled every 128 steps) and
+joins. `--worker`: constructors start 0 threads; five throws start 1 (5); eight
+presses on eight frames start 1 (13), and the last press's throw lands; deleted
+mid-plan with six d100 pairs, the destructor takes 1.3 ms, 1 started and 1 ended
+(15).
+
+**The log folder was a shell command.** Diag made it with `std::system("mkdir -p
+'…'")` on macOS, forking a shell inside the host (3-8 ms), and a quote in `$HOME`
+ended the command's quoting, so no folder and no log. It is now mkdir(2) one
+component at a time, and InitGL opens the log. `--construct` makes a folder
+through a path with quotes in it (not made).
+
+**The font scan cannot move out of the constructor.** A dropdown's entries can
+only be declared in the constructor (downpour's note), so the first constructor
+in a process still scans the installed fonts' name tables: 11–12 ms for 307
+families on this Mac (12.1 in the fix's run, 11.0 in the last verify.sh). Every
+later constructor takes 13-19 µs. **Never write that the constructor touches no
+disk**: it reads the fonts' name tables once per process, and inside Arena or
+Avenue it calls `installBundled`, which writes the presets (once per process; a
+ledger read once they are in place) and whose logger, `presetLog`, calls
+`diag::init` itself so its line is not lost. Outside Resolume no constructor
+makes a folder. `--construct` must time the process's FIRST `DicePlugin`, so it
+runs in a process of its own (verify.sh runs it alone).
+
+**The demo must register its framebuffer with emscripten.** `HostGLState` reads
+the bound framebuffer back with glGet and binds it again on return. emscripten
+answers glGet with the id in its own tables, so a framebuffer the page made with
+WebGL calls and never entered there reads back as 0, the restore binds the
+default framebuffer, and the page goes blank. `demo/plugin.js` creates the
+host's framebuffer, enters it (and its texture) in `GL.framebuffers` and
+`GL.textures`, renders the plugin into it, and copies it to the canvas.
+
+**Tell the preset kit the kept controls before it harvests.** `arena_presets.py
+harvest` records every control Arena lists, options and all. Font's options are
+this machine's installed families, so harvested before `keep` named it, the
+schema would carry a font list. Put every kept control in `presets/arena.json`'s
+`keep` first; the schema then records them as `"type": "kept"` with no values.
+Never commit a font list.
+
 ## Would this hold on another rasteriser, at another raster?
 
 - `--geometry`, `--symmetry`, `--labels`, `--outcome`, `--uniform`, `--rest`,
@@ -253,6 +366,18 @@ that rest alike read as one throw replayed: the video's Fixed beat uses Seed 8.
   leaves the clip as sampled, nearest).
 - `--data`: exact, any raster (it is a texel copy).
 - `--state`, `--resize` (640×360 → 320×180), `--fonts`: raster-independent.
+  `--state` (from v0.1.1) compares the state item by item, which is API, and the
+  pictures drawn over a dirtied host against a clean run's at 320×180, exactly.
+- `--alpha` (v0.1.1): the source's edge pixels are judged against the die's own
+  colour at any alpha, the Over's against "no channel above its alpha" and the
+  clip far from the dice, unchanged; a ratio and an identity, not a raster's.
+- `--worker`, `--clock`, `--construct` (v0.1.1): CPU and thread counts; `--clock`
+  compares the plan's poses and the pictures drawn per instant, so repeats are
+  judged by equality, not tolerance. `--construct` bounds every constructor
+  after the first at 1 ms; the first, which is the font scan, only at 250 ms,
+  because its cost is the machine's font folder.
+- verify.sh "Repeat draws" (v0.1.1): a 160×90 film, `cmp` byte for byte. The
+  guard is on host time, not pixels, so the raster does not matter.
 
 ## Mutation testing
 
@@ -274,7 +399,19 @@ Verified (numbers in README "Status"): the result shown is the result asked for
 both from the geometry and out of the pixels; S changes no pixel of the
 outline; groups, numbering and uniformity; rest, duration, free flight, energy,
 restitution; fonts by name, list value, file and missing; GL state; the clip
-untouched by the effect.
+untouched by the effect. From v0.1.1 also: the host's GL state handed back from
+InitGL, seven draws and DeInitGL with the picture unchanged (`--state`); the
+source straight and the Over premultiplied (`--alpha`); one planner thread
+(`--worker`); repeat draws on four host clocks (`--clock`, and verify.sh's
+"Repeat draws"); the constructor's cost and the quoted log folder
+(`--construct`); the compiled-in presets current (verify.sh's "Arena presets").
+Mutants 6 of 6, the sweep 43 parameters live, negative controls 10 of 10.
+`tools/verify.sh` is green on this Mac, the oxbow step included.
+
+In Arena 7.29 on macOS, through its REST API: both plugins loaded, all ten
+presets listed and recalled exactly (`arena_presets.py check`) and drawn as
+stills on a test picture (`arena_presets.py shots`, a contact sheet). Nothing
+more: no throw watched, no composition saved, no control moved by hand.
 
 Assumed or chosen, not measured:
 
@@ -287,7 +424,14 @@ Assumed or chosen, not measured:
   (the name-wins logic depends on it). Never seen in Arena; it matters only when
   a typed Font Name and the dropdown disagree.
 - That Arena's FFGL clock behaves as boreal measured it (seconds or
-  milliseconds, voted on against the wall clock).
+  milliseconds, voted on against the wall clock). From v0.1.1 `--clock` runs the
+  vote and the repeat guard as Resolume sends time, three draws an instant; in
+  Arena it has only drawn stills.
+- **Size and Camera Angle after a throw (known, not fixed in v0.1.1).** They
+  reframe the table at once, but a thrown die keeps the walls of the framing it
+  was planned in until the next Roll: 3 d20s thrown at Size 0.3, then Size 0.95,
+  left 0 of 1,158 die pixels in shot. The user docs say "Roll again after
+  reframing".
 
 ## The browser demo (2026-10-04)
 
@@ -311,6 +455,15 @@ other demo in the fleet it **runs the plugin rather than a port of it**:
   copy of Shaders.cpp, then applies the kit's `port()`) and
   glEnable/glDisable/glIsEnabled (GL_PROGRAM_POINT_SIZE does not exist in
   WebGL2). It calls `SetSynchronousForTest(true)`: no threads in this build.
+- **From v0.1.1 the plugin draws into the page's own framebuffer**, as into a
+  host's, and the page copies it to the canvas, premultiplying the source's
+  straight output (the canvas is premultiplied) and copying the Over's as it
+  is. The framebuffer and its texture are entered in emscripten's
+  `GL.framebuffers`/`GL.textures`, so `HostGLState`'s glGet names it and its
+  restore binds it back (see the trap). `demo/wasm/arena_presets_stub.cpp`
+  stands in for `source/ArenaPresets.cpp`, which carries CMake's embedded XML
+  and writes nothing outside Resolume anyway; `build-wasm.sh` compiles it and
+  hashes it with the other inputs.
 - **Checked**: `demo/tools/check_shaders.py` (verify.sh) holds shaders.js to
   Shaders.cpp and fails when any input of the .wasm has changed since the
   build (`demo/wasm/inputs.sha256`); both negative-controlled.
@@ -332,7 +485,60 @@ other demo in the fleet it **runs the plugin rather than a port of it**:
   identical tables, with the cut put back as its negative control. Fixed
   before v0.1.0 was tagged; the demo's wasm was rebuilt from it.
 
+## Arena-native presets (v0.1.1)
+
+Ten presets in Resolume's own preset menu, five per plugin, written by the fleet
+kit (`~/Projects/infrastructure/stoatworks-backend/resolume-presets/`). SW
+Polyhedral (Sources): Casino Red (red plastic, pips, Dot marks, green felt),
+Crystal (blue gem, no table), Brass (engraved brass, dropped, Bounce e = 0.31,
+wood table), Nebula (galaxy, from the left, more spin), Neon Wire (cyan
+wireframe, pink numbers, no shadow, e = 0.59). SW Dice Over (Video Effects):
+Marble and Gold (the defaults, set explicitly), Clip Faces (Texture Clip), Ghost
+Glass (near-clear gem, dark numbers, dropped, e = 0.415), Gold Coin (engraved
+gold, from the right, e = 0.345), Neon Wire (as the source's). arena.json holds
+the host's 0..1 values, so Bounce 0.5714 there is the default e = 0.5. Every one sets Throw, Spin, Bounce, every
+Dice and Numbers control but the kept ones, Light Angle, Shadow, Table and
+Table Colour. One ledger, keyed `PY01`
+(`arena_presets_embed(polyhedral_core … PY01)`): the core is shared, so both
+bundles carry all ten and the first instance of either writes them.
+
+- **There is no Preset control, so every preset is Arena-only and
+  `presets/arena.json` is written by hand.** Edit it, then run
+  `python3 ~/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py build <worktree>`,
+  which writes `presets/arena/**.xml`. `cmake/ArenaPresets.cmake` compiles that
+  in, so commit both: the build needs nothing but CMake. verify.sh's "Arena
+  presets" step runs the kit's `build . --check` and fails if the XML is stale;
+  it is skipped loudly when the kit is missing (`ARENA_PRESETS_KIT` overrides
+  the path).
+- **Choices are written by option NAME** ("Felt", "Engraved", "Underline"),
+  looked up in `presets/arena-schema.json`'s stored values, never by position.
+  Colours are three controls each (`Colour`, `Colour_Green`, `Colour_Blue`).
+- **`keep` (no preset touches them):** what is thrown and how it lands (Die,
+  Count, Roll Time, Result, Fixed Total, Seed, Auto Roll, Interval), the framing
+  (Size, Camera Angle), what belongs to one machine (Font, Font File, Texture
+  File), and on the effect Mix and Arena's Opacity. Font Name is text, which the
+  kit never carries, so it is left alone too; so is the About block.
+- **Against a running Arena:** `arena_presets.py harvest <worktree>` re-reads the
+  control list into `presets/arena-schema.json` (redo it when a control changes,
+  and only with `keep` already listing Font: see the trap). `check` and `shots`
+  need Arena restarted on the new build, because it reads the preset folder
+  once, at startup.
+- **The install:** the constructor calls `installBundled` every time; it runs
+  once per process, only inside Arena or Avenue. It replaces only a preset it
+  wrote and the user hasn't edited, and never deletes one, so a renamed or
+  dropped preset stays on users' disks: keep the names stable.
+  `STOATWORKS_ARENA_PRESETS=off` stops it. `source/ArenaPresets.{h,cpp}` and
+  `cmake/ArenaPresets.cmake` are vendored by the kit's `sync.sh`: fix the
+  master, never here.
+- Names are file names: Arena drops commas from a listed name, and the kit's
+  `build` refuses one. Both plugins have a "Neon Wire"; they are different
+  folders.
+- In Arena 7.29 on macOS all ten were listed, recalled exactly and drawn as
+  stills, never watched moving.
+
 ## Not done
 
-Never loaded into Resolume on macOS; on Windows only the fleet's Arena gate, on
-software rendering (see the README's Status). No presets, no OpenFX port.
+In Resolume on macOS, only driven through Arena's REST API (the presets, above);
+on Windows only the fleet's Arena gate for v0.1.0, on software rendering (see
+the README's Status); v0.1.1 on Windows: WINDOWS_PENDING. No Preset control, no
+OpenFX port.
