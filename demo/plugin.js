@@ -30,6 +30,11 @@
  *     back through the SDK's host getters — the panel below is built from
  *     them, not from a list typed here — and forwards SetFloatParameter,
  *     SetTextParameter, SetTime and ProcessOpenGL, as tools/polytest's Rig does.
+ *     The plugin draws into a framebuffer of the page's (the host's, as
+ *     Resolume's is), and the page copies that to the canvas. SW Polyhedral's
+ *     output is straight colour with alpha, as Resolume reads a source's, so
+ *     the copy premultiplies it (the canvas is premultiplied); SW Dice Over's
+ *     is premultiplied already and is copied as it is.
  *   - **Four GL entry points** (demo/wasm/gl_shim.cpp). glShaderSource: the
  *     plugin hands GL desktop GLSL 4.10; `shaderSource()` below refuses any
  *     text that is not byte-for-byte this page's copy (shaders.js, held to
@@ -37,9 +42,10 @@
  *     `port()` — the version line and the ES precision defaults, nothing else.
  *     glEnable / glDisable / glIsEnabled: GL_PROGRAM_POINT_SIZE, which the
  *     plugin saves and restores every frame, does not exist in WebGL2.
- *   - **Planning on the page's thread.** The plugin plans a throw with
- *     std::async; this module has no threads, so glue.cpp calls the plugin's
- *     own SetSynchronousForTest(true), as its harness does.
+ *   - **Planning on the page's thread.** The plugin plans a throw on a worker
+ *     thread of its own, started at the first throw; this module has no
+ *     threads, so glue.cpp calls the plugin's own SetSynchronousForTest(true),
+ *     as its harness does.
  *   - **The panel's read-outs.** The number beside a slider is Controls.cpp's
  *     conversion, compiled in (glue.cpp's poly_convert pairs each control with
  *     the function Dice.cpp applies to it); the units printed after it, and
@@ -354,6 +360,45 @@ function hostValue(p, v) {
   }
 }
 
+// The page's copy of the plugin's framebuffer to the canvas. The source's
+// output is straight colour with alpha (Resolume reads a source's that way; a
+// die's edge is its own colour at part alpha), the canvas is premultiplied, so
+// it is premultiplied here, texel for texel. The effect's is premultiplied in
+// and out, and is copied unchanged. This is the page's GLSL, not the plugin's.
+const PRESENT_VERTEX = `#version 300 es
+void main()
+{
+	vec2 p = vec2( gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0 );
+	gl_Position = vec4( p, 0.0, 1.0 );
+}
+`;
+const PRESENT_FRAGMENT = `#version 300 es
+precision highp float;
+uniform sampler2D Host;
+uniform int Straight;
+out vec4 fragColor;
+void main()
+{
+	vec4 c = texelFetch( Host, ivec2( gl_FragCoord.xy ), 0 );
+	fragColor = Straight == 1 ? vec4( c.rgb * c.a, c.a ) : c;
+}
+`;
+
+function compilePresent(gl) {
+  const program = gl.createProgram();
+  for (const [type, source] of [[gl.VERTEX_SHADER, PRESENT_VERTEX], [gl.FRAGMENT_SHADER, PRESENT_FRAGMENT]]) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new GLError(`the page’s present pass would not compile: ${gl.getShaderInfoLog(shader)}`);
+    gl.attachShader(program, shader);
+    gl.deleteShader(shader);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new GLError(`the page’s present pass would not link: ${gl.getProgramInfoLog(program)}`);
+  return program;
+}
+
 function createRenderer(gl) {
   // emscripten's GL library, pointed at the kit's context. Nothing is turned
   // on behind the kit's back: no extensions are enabled on its behalf.
@@ -361,12 +406,67 @@ function createRenderer(gl) {
   core.GL.makeContextCurrent(handle);
   core._poly_prepare_log();
 
+  const present = compilePresent(gl);
+  const presentHost = gl.getUniformLocation(present, 'Host');
+  const presentStraight = gl.getUniformLocation(present, 'Straight');
+  const presentVao = gl.createVertexArray();
+
   let instance = 0;
   let variant = null;
   let pushed = new Map();
   let clipName = 0;
   let clipTexture = null;
   let frames = 0;
+
+  // The host's framebuffer, as Resolume hands one to ProcessOpenGL: RGBA8, the
+  // raster's size, in emscripten's tables so the plugin's saved-state readback
+  // (glGet of the binding) names it and its restore binds it back.
+  const target = { texture: null, fbo: null, width: 0, height: 0, textureName: 0, fboName: 0 };
+  function ensureTarget(width, height) {
+    if (target.fbo && target.width === width && target.height === height) return;
+    if (target.fbo) {
+      core.GL.framebuffers[target.fboName] = null;
+      core.GL.textures[target.textureName] = null;
+      gl.deleteFramebuffer(target.fbo);
+      gl.deleteTexture(target.texture);
+    }
+    target.texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, target.texture);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    target.fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target.texture, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new GLError('the host framebuffer is incomplete');
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    target.textureName = core.GL.getNewId(core.GL.textures);
+    core.GL.textures[target.textureName] = target.texture;
+    target.texture.name = target.textureName;
+    target.fboName = core.GL.getNewId(core.GL.framebuffers);
+    core.GL.framebuffers[target.fboName] = target.fbo;
+    target.fbo.name = target.fboName;
+    target.width = width;
+    target.height = height;
+  }
+
+  /** The host's framebuffer onto the canvas, premultiplying the source's. */
+  function toCanvas(width, height) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, width, height);
+    gl.disable(gl.BLEND);
+    gl.useProgram(present);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, target.texture);
+    gl.uniform1i(presentHost, 0);
+    gl.uniform1i(presentStraight, variant === 'over' ? 0 : 1);
+    gl.bindVertexArray(presentVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.useProgram(null);
+  }
 
   /** A kit texture under a GL name the plugin can bind, in emscripten's tables. */
   function glName(texture) {
@@ -422,9 +522,15 @@ function createRenderer(gl) {
       if (!instance || wanted !== variant) start(wanted ?? 'source', width, height);
       push(params);
       const clip = variant === 'over' ? glName(input.texture) : 0;
+      ensureTarget(width, height);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+      gl.viewport(0, 0, width, height);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
       if (!core._poly_process(instance, time, clip, input.width, input.height)) {
         throw new GLError('The plugin’s ProcessOpenGL failed.');
       }
+      toCanvas(width, height);
       readBack(params);
       // For anything checking the page from outside: frames drawn by this
       // instance, and the throws it has started (the harness's counter).
@@ -502,13 +608,14 @@ const mounted = mountDemo({
   differences: [
     'This page runs the plugin rather than a port of it. polyhedral-core.wasm is source/Dice.cpp — the plugin class: its constructor, clock, Roll and Auto Roll, the request it makes, font resolution, the uploads and every uniform — and everything it calls (Scene, Roll, Physics, Geometry, Labels, Typeface, Picture, Controls, Shaders, Diag), with the FFGL SDK’s CFFGLPlugin, parameter bookkeeping, FFGLShader and FFGLScreenQuad, all compiled unmodified by emscripten (demo/tools/build-wasm.sh). Only the two registration files are left out; the page constructs the plugin itself, as the plugin’s harness does. The panel is read back from the plugin’s own declarations through the SDK’s host getters, and the numbers beside the sliders are Controls.cpp’s conversions, compiled in; their units and every tooltip are this page’s.',
     'The GLSL is the plugin’s: demo/shaders.js is spliced from source/Shaders.cpp and the repository’s verify script fails if a character differs. At start-up the page also requires the text the compiled plugin hands to glShaderSource to equal that copy, and refuses to compile anything else. The kit’s port() then changes the version line and adds the ES precision defaults. GL is emscripten’s WebGL2 library on this page’s context, not a GL 4.1 driver, and four entry points are the page’s (demo/wasm/gl_shim.cpp): glShaderSource, for that check and port, and glEnable, glDisable and glIsEnabled, because GL_PROGRAM_POINT_SIZE — state the plugin saves and restores each frame, as a plugin in Resolume must — does not exist in WebGL2. It reads as off here; the plugin draws no points.',
-    'A throw is planned on the page’s thread. The plugin plans on a worker thread (std::async) and starts the roll a frame or two after the press; this WebAssembly has no threads, so the page switches on the plugin’s own synchronous planning (SetSynchronousForTest, the switch its harness uses), and the frame after a press waits for the planner. The plugin’s log line under the picture says how long it took: a few milliseconds for one die, tens for twelve.',
+    'A throw is planned on the page’s thread. The plugin plans on a worker thread of its own (one for the life of the instance, started at the first throw) and starts the roll a frame or two after the press; this WebAssembly has no threads, so the page switches on the plugin’s own synchronous planning (SetSynchronousForTest, the switch its harness uses), and the frame after a press waits for the planner. The plugin’s log line under the picture says how long it took: a few milliseconds for one die, tens for twelve.',
     'No installed fonts. The plugin lists every font on the machine; a web page cannot read them, and the plugin’s own scan of the font folders finds none in the page’s in-memory file system, so Font offers Built-in alone. Font File takes a .ttf, .otf, .ttc or .otc you pick: it is written into that in-memory file system and loaded by the plugin’s own loader through stb_truetype. Font Name looks a family up in the same empty list, so any name falls back to the built-in face and is kept as typed — the plugin’s own path for a composition opened on a machine without its font.',
     'Texture File is a picture you pick, written into the page’s memory and decoded by the plugin’s own loader (stb_image). In Resolume a file parameter is a path on the disk; here the path is in the page’s memory, so Copy link does not carry either file. Nothing you load leaves this page.',
     'The clock is the page’s: seconds from frame deltas, capped at a tenth of a second, handed to SetTime; the plugin’s own vote settles the unit (seconds) within four frames, as in Arena. Pause stops its clock and Step advances it 1/60 s. Restart is a backward jump, which the plugin takes as no time passing: the dice stay where they are.',
     'Compared once with the plugin’s own harness, polytest, on an Apple Silicon Mac when this page was built: the resting layout, and Auto Roll throws of one and of six d20s, three d100 pairs, four gem d4s and two d6s with pips, came to rest where polytest’s did, and those resting frames matched its pixels to within 3/255 (rendered here by SwiftShader, there by the Mac’s GPU). One case first did not match: two d6s with a Fixed Total landed in the same places on the same numbers, but with some numbers turned differently on their faces. The plugin built the d6’s and d10’s tables (which way up a number is printed, the order of the symmetries) through an angle sort whose rounding differed between builds. That was fixed in the plugin before its release, and this page was rebuilt from the fixed source: the plugin’s verify.sh now requires the same tables from Apple Silicon with and without fused multiply-adds and from Intel, and the same tables built as WebAssembly match them line for line. Results come from an integer PRNG or from Fixed Total and are the same everywhere; a throw’s path is not promised to be, as the plugin’s AGENTS.md says of any two compilers. That comparison does not run again.',
     'Count, Fixed Total and Seed are FF_TYPE_INTEGER in the plugin and number fields here, clamped to the declared ranges. Roll is FF_TYPE_EVENT; the button sends the press and the release, 1 then 0, as the harness does. The About block (a text and four buttons) is declared by the plugin and left off this panel.',
     'SW Dice Over’s clip is the kit’s generated one, premultiplied, or your own image or video; its whole texture is used (ClipScale 1), where a host may pad it.',
+    'The plugin draws into a framebuffer of the page’s, as into a host’s, and the page copies it to the canvas. SW Polyhedral’s output is straight colour with alpha, as Resolume reads a source’s, so the copy premultiplies it (the canvas is premultiplied); SW Dice Over’s is premultiplied in and out, as Resolume’s effects are, and is copied as it is.',
     'Switching the Plugin dropdown is a new instance at that constructor’s defaults, as in Resolume; Texture is shown as two rows of the same name because the effect’s list has one more element, Clip, and the kit’s dropdowns have a fixed list.',
     'The plugin itself has never been loaded into Resolume (its README’s Status says so). Its harness, polytest, renders the same classes headlessly and checks the result shown, read back out of the pixels, against the one asked for; that harness, not this page, is the reason to believe it.',
   ],

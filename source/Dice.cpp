@@ -1,5 +1,7 @@
 #include "Dice.h"
 
+#include "ArenaPresets.h"
+
 #include "Diag.h"
 #include "GLState.h"
 #include "Scene.h"
@@ -32,6 +34,12 @@ double wallSeconds()
 
 constexpr int kClockVotes       = 4;
 constexpr double kMaxFrameDelta = 0.25;///< host seconds; a bigger step is a jump
+/// Resolume draws each instant two or more times (output, preview,
+/// thumbnails), restating the same time. A draw whose host time moved by less
+/// than this is the last instant again; more than kMaxRepeats in a row is a
+/// stopped clock, and then every draw counts again. The fleet's guard.
+constexpr double kRepeatSeconds = 0.0005;
+constexpr int kMaxRepeats       = 8;
 
 const char* const kDieNames[]     = { "D4", "D6", "D8", "D10", "D12", "D20", "D100" };
 const char* const kResultNames[]  = { "Random", "Fixed" };
@@ -56,6 +64,18 @@ static_assert( PT_SOURCE_COUNT - PT_ABOUT_TEXT == stoatworks::about::kParamCount
                "the About run no longer matches StoatworksAbout.h -- add or remove a PT_ABOUT_BUTTON_n to match" );
 
 //---------------------------------------------------------------------------
+namespace
+{
+// The preset installer logs once, from the first constructor in Resolume, which
+// can come before InitGL has opened the log: open it here (idempotent, and
+// mkdir(2) rather than a shell) rather than lose the line.
+void presetLog( const std::string& message )
+{
+	dice::diag::init();
+	dice::diag::info( message );
+}
+} // namespace
+
 DicePlugin::DicePlugin( bool effect ) : isEffect( effect )
 {
 	SetMinInputs( isEffect ? 1 : 0 );
@@ -198,23 +218,127 @@ DicePlugin::DicePlugin( bool effect ) : isEffect( effect )
 		standard( PT_MIX, "Mix" );
 		SetParamGroup( PT_MIX, "Over" );
 	}
+
+	// Resolume's own preset menu: write the bundled presets into its preset
+	// folder before Arena reads it. Once per process; nothing outside Resolume.
+	stoatworks::arena_presets::installBundled( &presetLog );
 }
 
 DicePlugin::~DicePlugin()
 {
-	if( pendingCancel )
-		pendingCancel->store( true );
-	if( pending.valid() )
-		pending.wait();
-	ReapAbandoned( true );
+	//Cancels a throw being planned (polled every 128 steps) and joins.
+	worker.Stop();
+}
+
+//---------------------------------------------------------------------------
+// The planner's worker.
+//---------------------------------------------------------------------------
+PlanWorker::~PlanWorker()
+{
+	Stop();
+}
+
+uint64_t PlanWorker::Submit( const roll::Request& next )
+{
+	std::lock_guard< std::mutex > lock( mutex );
+	if( stopping )
+		return 0;
+	if( !thread.joinable() )
+	{
+		//Started here, by the first roll, never in a constructor. A thread
+		//that will not start must not throw into the host's render call.
+		try
+		{
+			thread = std::thread( [ this ]() { Run(); } );
+			++threadsStarted;
+		}
+		catch( ... )
+		{
+			return 0;
+		}
+	}
+	request      = next;
+	queued       = true;
+	queuedTicket = ++nextTicket;
+	cancel.store( true );//the job being planned, if any: superseded
+	wake.notify_one();
+	return queuedTicket;
+}
+
+void PlanWorker::Cancel()
+{
+	std::lock_guard< std::mutex > lock( mutex );
+	queued = false;
+	done   = false;
+	cancel.store( true );
+}
+
+bool PlanWorker::Take( uint64_t ticket, roll::Plan& out )
+{
+	std::lock_guard< std::mutex > lock( mutex );
+	if( !done )
+		return false;
+	done = false;
+	if( doneTicket != ticket )
+		return false;//a superseded job's plan
+	out = std::move( result );
+	return true;
+}
+
+void PlanWorker::Stop()
+{
+	{
+		std::lock_guard< std::mutex > lock( mutex );
+		stopping = true;
+		queued   = false;
+		cancel.store( true );
+	}
+	wake.notify_one();
+	if( thread.joinable() )
+		thread.join();
+}
+
+void PlanWorker::Run()
+{
+	std::unique_lock< std::mutex > lock( mutex );
+	for( ;; )
+	{
+		wake.wait( lock, [ this ]() { return stopping || queued; } );
+		if( stopping )
+			return;
+		const roll::Request job = request;
+		const uint64_t ticket   = queuedTicket;
+		queued                  = false;
+		cancel.store( false );
+		lock.unlock();
+		roll::Plan planned = roll::MakePlan( job, &cancel );
+		lock.lock();
+		//Superseded or cancelled while it ran: its plan is not wanted.
+		if( !cancel.load() && !queued && !stopping )
+		{
+			result     = std::move( planned );
+			doneTicket = ticket;
+			done       = true;
+		}
+	}
 }
 
 //---------------------------------------------------------------------------
 FFResult DicePlugin::InitGL( const FFGLViewportStruct* vp )
 {
+	//Compiling through ffglex and building the quad leave the program, the
+	//vertex array and the array buffer at 0, and the textures are made on
+	//whatever unit is active: all of it the host's, and all of it put back.
+	HostGLState restore;
+
+	//The log folder is made here, by the first log line's init, never in the
+	//constructor (fact 5 of the fleet's host facts: a constructor takes
+	//microseconds and touches no disk).
 	diag::init();
 	diag::info( std::string( "GL vendor=" ) + glStringOrUnknown( GL_VENDOR ) + " renderer="
 	            + glStringOrUnknown( GL_RENDERER ) + " version=" + glStringOrUnknown( GL_VERSION ) );
+	//The scan ran in the first constructor, before there was a log to say so.
+	diag::info( "fonts: " + std::to_string( InstalledFonts().size() ) + " families installed" );
 
 	using namespace shaders;
 	const std::string vertex   = std::string( kVersion ) + kQuadVertex;
@@ -261,6 +385,7 @@ FFResult DicePlugin::InitGL( const FFGLViewportStruct* vp )
 
 FFResult DicePlugin::DeInitGL()
 {
+	HostGLState restore;
 	shader.FreeGLResources();
 	quad.Release();
 	GLuint textures[ 4 ] = { dataTexture, atlasTexture, pictureTexture, blankTexture };
@@ -272,15 +397,61 @@ FFResult DicePlugin::DeInitGL()
 }
 
 //---------------------------------------------------------------------------
-void DicePlugin::UpdateClock()
+//---------------------------------------------------------------------------
+// The same instant, drawn again? Compared on the clock that is driving: the
+// host's number when there is one (before its unit is settled, any change at
+// all is a new instant, because the wall clock moves between two draws of the
+// same one), the wall clock when there is none. A repeat moves no clock: not
+// `now`, and not the readings the next frame and the next unit vote are
+// measured from. The throw is played back by time, so a repeat draws the
+// instant's poses again; what it must not do is shorten the wall interval a
+// vote is taken over, or, before the unit is settled, play the wall clock on
+// between two draws of one instant.
+//---------------------------------------------------------------------------
+bool DicePlugin::IsRepeatDraw( double wallNow )
 {
-	const double wallNow = wallSeconds();
+	const double raw     = hostTime;
+	const bool hostTicks = raw >= 0.0;
+	bool candidate       = false;
+	if( counted )
+	{
+		if( hostTicks && lastRawTime >= 0.0 )
+		{
+			const double rawStep = raw - lastRawTime;
+			candidate = clockScale != 0.0 ? rawStep >= 0.0 && rawStep * clockScale < kRepeatSeconds : rawStep == 0.0;
+		}
+		else if( !hostTicks && lastRawTime < 0.0 )
+		{
+			const double wallStep = wallNow - lastWallTime;
+			candidate             = wallStep >= 0.0 && wallStep < kRepeatSeconds;
+		}
+	}
+	if( candidate )
+	{
+		if( repeatRun <= kMaxRepeats )
+			++repeatRun;
+		if( repeatRun <= kMaxRepeats )
+		{
+			++repeatDraws;
+			return true;
+		}
+	}
+	else
+		repeatRun = 0;
+	counted = true;
+	return false;
+}
+
+void DicePlugin::UpdateClock( double wallNow )
+{
 	if( wallStart < 0.0 )
 		wallStart = wallNow;
 	const double raw = hostTime;
 
-	//Resolume has been seen sending seconds and milliseconds through SetTime:
-	//vote on the unit against the wall clock (rosette's code, via boreal).
+	//Resolume sends milliseconds (Arena 7.27.1 and 7.29), the harness and the
+	//SDK's header seconds: vote on the unit against the wall clock (rosette's
+	//code, via boreal), between counted draws only, so a repeat cannot
+	//shorten the wall interval a vote is measured over.
 	if( clockScale == 0.0 && raw >= 0.0 && lastRawTime >= 0.0 && lastWallTime >= 0.0 )
 	{
 		const double hostDelta = raw - lastRawTime;
@@ -332,55 +503,30 @@ int DicePlugin::Count() const
 	return std::clamp( static_cast< int >( std::lround( params[ PT_COUNT ] ) ), 1, kMaxCount );
 }
 
-void DicePlugin::ReapAbandoned( bool wait )
-{
-	for( size_t i = 0; i < abandoned.size(); )
-	{
-		if( wait || abandoned[ i ].wait_for( std::chrono::seconds( 0 ) ) == std::future_status::ready )
-		{
-			if( wait )
-				abandoned[ i ].wait();
-			abandoned.erase( abandoned.begin() + static_cast< long >( i ) );
-			abandonedCancel.erase( abandonedCancel.begin() + static_cast< long >( i ) );
-		}
-		else
-			++i;
-	}
-}
-
 void DicePlugin::StartRoll()
 {
 	++rollIndex;
 	lastRollRequest = clock;
 	const roll::Request request = MakeRequest();
-	if( pending.valid() )
+	//A press while a throw is still being planned: that throw is dropped (the
+	//worker cancels it and plans this one instead).
+	pendingTicket = synchronous ? 0 : worker.Submit( request );
+	if( pendingTicket == 0 )
 	{
-		//A press while a throw is still being planned: that throw is dropped,
-		//and its worker told to stop. Its future is kept until it does --
-		//a std::async future's destructor would block the render thread.
-		pendingCancel->store( true );
-		abandoned.push_back( std::move( pending ) );
-		abandonedCancel.push_back( pendingCancel );
-	}
-	if( synchronous )
-	{
+		if( !synchronous )
+			worker.Cancel();
 		plan      = roll::MakePlan( request );
 		rollStart = clock;
 		++rollsStarted;
-		return;
 	}
-	pendingCancel = std::make_shared< std::atomic< bool > >( false );
-	auto cancel   = pendingCancel;
-	pending       = std::async( std::launch::async, [ request, cancel ]() { return roll::MakePlan( request, cancel.get() ); } );
 }
 
 void DicePlugin::Relayout()
 {
-	if( pending.valid() )
+	if( pendingTicket != 0 )
 	{
-		pendingCancel->store( true );
-		abandoned.push_back( std::move( pending ) );
-		abandonedCancel.push_back( pendingCancel );
+		worker.Cancel();
+		pendingTicket = 0;
 	}
 	plan        = roll::MakeRest( MakeRequest() );
 	rollStart   = clock;
@@ -401,7 +547,7 @@ void DicePlugin::Tick( double dt )
 	//Fixed Total or Seed while the dice are still resting from the last layout
 	//(no throw since): before the first Roll, what is on the table previews
 	//what the controls ask for. Once thrown, the result stands until the next Roll.
-	const bool restingChanged = plan.idle && !pending.valid()
+	const bool restingChanged = plan.idle && pendingTicket == 0
 	                            && ( params[ PT_RESULT ] != layoutResult || params[ PT_FIXED_TOTAL ] != layoutTotal
 	                                 || params[ PT_SEED ] != layoutSeed );
 	if( !laidOut || static_cast< int >( Die() ) != layoutDie || Count() != layoutCount || restingChanged )
@@ -417,28 +563,30 @@ void DicePlugin::Tick( double dt )
 	if( autoOn && !autoWas )
 		lastRollRequest = -1e30;//switching it on rolls now
 	autoWas = autoOn;
-	if( autoOn && !pending.valid() && clock - lastRollRequest >= IntervalFromParam( params[ PT_INTERVAL ] ) )
+	if( autoOn && pendingTicket == 0 && clock - lastRollRequest >= IntervalFromParam( params[ PT_INTERVAL ] ) )
 		StartRoll();
 
-	if( pending.valid() && pending.wait_for( std::chrono::seconds( 0 ) ) == std::future_status::ready )
+	roll::Plan next;
+	if( pendingTicket != 0 && worker.Take( pendingTicket, next ) )
 	{
-		roll::Plan next = pending.get();
-		pendingCancel.reset();
+		pendingTicket = 0;
 		if( !next.bodies.empty() )
-		{
-			plan      = std::move( next );
-			rollStart = clock;
-			++rollsStarted;
-			std::string values;
-			for( int v : plan.results )
-				values += ( values.empty() ? "" : " " ) + std::to_string( v );
-			diag::info( std::string( "roll " ) + std::to_string( rollIndex ) + ": " + geo::DieName( Die() ) + " x"
-			            + std::to_string( Count() ) + " = " + values + " (total " + std::to_string( plan.total ) + "), "
-			            + std::to_string( plan.trials ) + " throws, natural " + std::to_string( plan.natural ) + " s, warp "
-			            + std::to_string( plan.warp ) + ", planned in " + std::to_string( plan.ms ) + " ms" );
-		}
+			AdoptPlan( std::move( next ) );
 	}
-	ReapAbandoned( false );
+}
+
+void DicePlugin::AdoptPlan( roll::Plan&& next )
+{
+	plan      = std::move( next );
+	rollStart = clock;
+	++rollsStarted;
+	std::string values;
+	for( int v : plan.results )
+		values += ( values.empty() ? "" : " " ) + std::to_string( v );
+	diag::info( std::string( "roll " ) + std::to_string( rollIndex ) + ": " + geo::DieName( Die() ) + " x"
+	            + std::to_string( Count() ) + " = " + values + " (total " + std::to_string( plan.total ) + "), "
+	            + std::to_string( plan.trials ) + " throws, natural " + std::to_string( plan.natural ) + " s, warp "
+	            + std::to_string( plan.warp ) + ", planned in " + std::to_string( plan.ms ) + " ms" );
 }
 
 void DicePlugin::AdoptPlanForTest( const roll::Plan& p )
@@ -641,28 +789,33 @@ FFResult DicePlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 		input = pgl->inputTextures[ 0 ];
 	}
 
-	ScopedGLState restore;
-	const GLint* hostViewport = restore.saved.viewport;
+	HostGLState restore;
+	const GLint* hostViewport = restore.viewport;
 	const int width           = input ? static_cast< int >( input->Width ) : hostViewport[ 2 ];
 	const int height          = input ? static_cast< int >( input->Height ) : hostViewport[ 3 ];
 	if( width <= 0 || height <= 0 )
 		return FF_FAIL;
-	glDisable( GL_BLEND );
 
 	//-------------------------------------------------------------------
 	// Time: frame-relative, so Resolume's huge float clock never reaches the
 	// shader; a backwards or large step (a clip trigger, a scrub) passes no
-	// time at all.
+	// time at all. A repeat (the same instant again) passes none either and
+	// moves no clock. Tick still runs on one with no time: a press or a new
+	// die between two draws of an instant is acted on at that instant.
 	//-------------------------------------------------------------------
-	UpdateClock();
-	double dt = 0.0;
-	if( lastNow >= 0.0 )
+	const double wallNow = wallOverride >= 0.0 ? wallOverride : wallSeconds();
+	double dt            = 0.0;
+	if( !IsRepeatDraw( wallNow ) )
 	{
-		const double step = now - lastNow;
-		if( step > 0.0 && step <= kMaxFrameDelta )
-			dt = step;
+		UpdateClock( wallNow );
+		if( lastNow >= 0.0 )
+		{
+			const double step = now - lastNow;
+			if( step > 0.0 && step <= kMaxFrameDelta )
+				dt = step;
+		}
+		lastNow = now;
 	}
-	lastNow = now;
 
 	BuildCamera( width, height );
 	Tick( dt );
@@ -766,7 +919,7 @@ FFResult DicePlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 		shader.Set( "ClipScale", 1.0f, 1.0f );
 
 	//Units bound by hand: four is past what the scoped bindings can unwind
-	//(boreal's note in GLState.h).
+	//(GLState.h); HostGLState puts the host's textures back on all four.
 	shader.Set( "Data", 0 );
 	shader.Set( "Atlas", 1 );
 	shader.Set( "Clip", 2 );
@@ -776,8 +929,6 @@ FFResult DicePlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 	bindUnit( 2, input != nullptr ? input->Handle : blankTexture );
 	bindUnit( 3, pictureTexture );
 	quad.Draw();
-	unbindTextureUnits( 4 );
-	glActiveTexture( GL_TEXTURE0 );
 	return FF_SUCCESS;
 }
 

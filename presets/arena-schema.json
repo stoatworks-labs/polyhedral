@@ -1,0 +1,648 @@
+{
+  "SW Polyhedral": {
+    "uid": "PY01",
+    "kind": "source",
+    "harvested_from": "Arena 7.29.0",
+    "params": [
+      {
+        "name": "Die",
+        "type": "kept"
+      },
+      {
+        "name": "Count",
+        "type": "kept"
+      },
+      {
+        "name": "Roll Time",
+        "type": "kept"
+      },
+      {
+        "name": "Result",
+        "type": "kept"
+      },
+      {
+        "name": "Fixed Total",
+        "type": "kept"
+      },
+      {
+        "name": "Seed",
+        "type": "kept"
+      },
+      {
+        "name": "Auto Roll",
+        "type": "kept"
+      },
+      {
+        "name": "Interval",
+        "type": "kept"
+      },
+      {
+        "name": "Throw",
+        "type": "choice",
+        "options": [
+          "Left",
+          "Right",
+          "Bottom",
+          "Top",
+          "Drop",
+          "Any"
+        ],
+        "default": "Any",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0
+        ],
+        "default_value": 5.0
+      },
+      {
+        "name": "Spin",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Bounce",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5714285969734192
+      },
+      {
+        "name": "Texture",
+        "type": "choice",
+        "options": [
+          "Plastic",
+          "Marble",
+          "Pearl",
+          "Metal",
+          "Gem",
+          "Stone",
+          "Wood",
+          "Galaxy",
+          "Image",
+          "Wireframe"
+        ],
+        "default": "Marble",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0,
+          6.0,
+          7.0,
+          8.0,
+          9.0
+        ],
+        "default_value": 1.0
+      },
+      {
+        "name": "Texture File",
+        "type": "kept"
+      },
+      {
+        "name": "Colour",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.550000011920929
+      },
+      {
+        "name": "Colour_Green",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.05000000074505806
+      },
+      {
+        "name": "Colour_Blue",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.07999999821186066
+      },
+      {
+        "name": "Second Colour",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.949999988079071
+      },
+      {
+        "name": "Second_Green",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.8600000143051147
+      },
+      {
+        "name": "Second_Blue",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.699999988079071
+      },
+      {
+        "name": "Gloss",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.699999988079071
+      },
+      {
+        "name": "Edge",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.4000000059604645
+      },
+      {
+        "name": "Line Width",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.30000001192092896
+      },
+      {
+        "name": "Font",
+        "type": "kept"
+      },
+      {
+        "name": "Font File",
+        "type": "kept"
+      },
+      {
+        "name": "Number Size",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.550000011920929
+      },
+      {
+        "name": "Weight",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Ink",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 1.0
+      },
+      {
+        "name": "Ink_Green",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.800000011920929
+      },
+      {
+        "name": "Ink_Blue",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.3199999928474426
+      },
+      {
+        "name": "Number Style",
+        "type": "choice",
+        "options": [
+          "Painted",
+          "Engraved"
+        ],
+        "default": "Painted",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Mark 6 and 9",
+        "type": "choice",
+        "options": [
+          "None",
+          "Dot",
+          "Underline"
+        ],
+        "default": "Underline",
+        "values": [
+          0.0,
+          1.0,
+          2.0
+        ],
+        "default_value": 2.0
+      },
+      {
+        "name": "D6 Faces",
+        "type": "choice",
+        "options": [
+          "Numbers",
+          "Pips"
+        ],
+        "default": "Numbers",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Size",
+        "type": "kept"
+      },
+      {
+        "name": "Camera Angle",
+        "type": "kept"
+      },
+      {
+        "name": "Light Angle",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Shadow",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6000000238418579
+      },
+      {
+        "name": "Table",
+        "type": "choice",
+        "options": [
+          "None",
+          "Felt",
+          "Wood"
+        ],
+        "default": "None",
+        "values": [
+          0.0,
+          1.0,
+          2.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Table Colour",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.05000000074505806
+      },
+      {
+        "name": "Table_Green",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.25999999046325684
+      },
+      {
+        "name": "Table_Blue",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.14000000059604645
+      }
+    ]
+  },
+  "SW Dice Over": {
+    "uid": "PY02",
+    "kind": "effect",
+    "harvested_from": "Arena 7.29.0",
+    "params": [
+      {
+        "name": "Opacity",
+        "type": "kept"
+      },
+      {
+        "name": "Die",
+        "type": "kept"
+      },
+      {
+        "name": "Count",
+        "type": "kept"
+      },
+      {
+        "name": "Roll Time",
+        "type": "kept"
+      },
+      {
+        "name": "Result",
+        "type": "kept"
+      },
+      {
+        "name": "Fixed Total",
+        "type": "kept"
+      },
+      {
+        "name": "Seed",
+        "type": "kept"
+      },
+      {
+        "name": "Auto Roll",
+        "type": "kept"
+      },
+      {
+        "name": "Interval",
+        "type": "kept"
+      },
+      {
+        "name": "Throw",
+        "type": "choice",
+        "options": [
+          "Left",
+          "Right",
+          "Bottom",
+          "Top",
+          "Drop",
+          "Any"
+        ],
+        "default": "Any",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0
+        ],
+        "default_value": 5.0
+      },
+      {
+        "name": "Spin",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Bounce",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5714285969734192
+      },
+      {
+        "name": "Texture",
+        "type": "choice",
+        "options": [
+          "Plastic",
+          "Marble",
+          "Pearl",
+          "Metal",
+          "Gem",
+          "Stone",
+          "Wood",
+          "Galaxy",
+          "Image",
+          "Wireframe",
+          "Clip"
+        ],
+        "default": "Marble",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0,
+          6.0,
+          7.0,
+          8.0,
+          9.0,
+          10.0
+        ],
+        "default_value": 1.0
+      },
+      {
+        "name": "Texture File",
+        "type": "kept"
+      },
+      {
+        "name": "Colour",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.550000011920929
+      },
+      {
+        "name": "Colour_Green",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.05000000074505806
+      },
+      {
+        "name": "Colour_Blue",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.07999999821186066
+      },
+      {
+        "name": "Second Colour",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.949999988079071
+      },
+      {
+        "name": "Second_Green",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.8600000143051147
+      },
+      {
+        "name": "Second_Blue",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.699999988079071
+      },
+      {
+        "name": "Gloss",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.699999988079071
+      },
+      {
+        "name": "Edge",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.4000000059604645
+      },
+      {
+        "name": "Line Width",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.30000001192092896
+      },
+      {
+        "name": "Font",
+        "type": "kept"
+      },
+      {
+        "name": "Font File",
+        "type": "kept"
+      },
+      {
+        "name": "Number Size",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.550000011920929
+      },
+      {
+        "name": "Weight",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Ink",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 1.0
+      },
+      {
+        "name": "Ink_Green",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.800000011920929
+      },
+      {
+        "name": "Ink_Blue",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.3199999928474426
+      },
+      {
+        "name": "Number Style",
+        "type": "choice",
+        "options": [
+          "Painted",
+          "Engraved"
+        ],
+        "default": "Painted",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Mark 6 and 9",
+        "type": "choice",
+        "options": [
+          "None",
+          "Dot",
+          "Underline"
+        ],
+        "default": "Underline",
+        "values": [
+          0.0,
+          1.0,
+          2.0
+        ],
+        "default_value": 2.0
+      },
+      {
+        "name": "D6 Faces",
+        "type": "choice",
+        "options": [
+          "Numbers",
+          "Pips"
+        ],
+        "default": "Numbers",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Size",
+        "type": "kept"
+      },
+      {
+        "name": "Camera Angle",
+        "type": "kept"
+      },
+      {
+        "name": "Light Angle",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Shadow",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6000000238418579
+      },
+      {
+        "name": "Table",
+        "type": "choice",
+        "options": [
+          "None",
+          "Felt",
+          "Wood"
+        ],
+        "default": "None",
+        "values": [
+          0.0,
+          1.0,
+          2.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Table Colour",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.05000000074505806
+      },
+      {
+        "name": "Table_Green",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.25999999046325684
+      },
+      {
+        "name": "Table_Blue",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.14000000059604645
+      },
+      {
+        "name": "Mix",
+        "type": "kept"
+      }
+    ]
+  }
+}

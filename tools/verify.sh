@@ -162,6 +162,15 @@ for check in geometry symmetry labels outcome readback silhouette uniform rest d
              determinism fonts defaults names data over-check state resize; do
 	"$BUILD/polytest" --$check || fail "polytest --$check"
 done
+# What a host does to a plugin that the README's claims do not cover: the
+# source's output read as straight alpha and the effect's as premultiplied;
+# one planner thread per instance, never one per throw; repeat draws of an
+# instant and the clock's unit; a constructor that is quick and touches no
+# disk. --construct must be a process of its own (its first constructor is the
+# one that pays for the font scan).
+for check in alpha worker clock construct; do
+	"$BUILD/polytest" --$check || fail "polytest --$check"
+done
 
 #---------------------------------------------------------------------------
 step "Offline (what CI runs)"
@@ -238,6 +247,21 @@ echo "ok   a closed stdout ends --pipe and --film with exit 1, not SIGPIPE"
 rm -f "$raw" "$cues"
 
 #---------------------------------------------------------------------------
+step "Repeat draws"
+#---------------------------------------------------------------------------
+# Resolume draws each instant two or more times (output, preview, thumbnails)
+# at the same host time. A film drawn three times an instant must be the film
+# drawn once, byte for byte, through a throw, for both plugins.
+once=$( mktemp ); thrice=$( mktemp )
+for flags in "" "--over"; do
+	"$BUILD/polytest" $flags --film 90 --size 160x90 --roll 3 > "$once" 2>/dev/null || fail "polytest $flags --film"
+	"$BUILD/polytest" $flags --film 90 --size 160x90 --roll 3 --repeat 3 > "$thrice" 2>/dev/null || fail "polytest $flags --film --repeat 3"
+	cmp -s "$once" "$thrice" || fail "${flags:-source}: a film drawn three times an instant differs from one drawn once"
+	echo "ok   ${flags:---source}: 90 frames through a throw, drawn 3 times an instant = drawn once"
+done
+rm -f "$once" "$thrice"
+
+#---------------------------------------------------------------------------
 step "Negative controls"
 #---------------------------------------------------------------------------
 # Every check above, against a model that is deliberately wrong, required to
@@ -255,6 +279,23 @@ step "Dead controls"
 #---------------------------------------------------------------------------
 # The only thing that catches a uniform whose name does not match the C++.
 python3 tools/sweep.py --build "$(basename "$BUILD")" || fail "a dead control"
+
+#---------------------------------------------------------------------------
+step "Arena presets"
+#---------------------------------------------------------------------------
+# The XML compiled into both plugins (presets/arena/**.xml) must be what
+# presets/arena.json says, built by the fleet kit in
+# stoatworks-backend/resolume-presets. The kit lives outside this repo, so a
+# machine without the backend checkout skips the check.
+KIT="${ARENA_PRESETS_KIT:-$HOME/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py}"
+if [[ ! -f "$KIT" ]]; then
+	printf '   skipped: no kit at %s -- presets/arena/**.xml is UNCHECKED\n' "$KIT"
+elif python3 "$KIT" build . --check >/dev/null 2>&1; then
+	printf '   ok   presets/arena/**.xml agrees with presets/arena.json\n'
+else
+	fail "presets/arena/**.xml is stale: run $KIT build ."
+fi
+
 
 #---------------------------------------------------------------------------
 step "Cost"

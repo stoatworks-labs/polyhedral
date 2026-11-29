@@ -14,14 +14,70 @@
 #include "StoatworksAboutParams.h"
 
 #include <atomic>
-#include <future>
-#include <memory>
+#include <condition_variable>
+#include <cstdint>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace dice
 {
+/**
+    The planner's one worker thread: started by the first roll that is planned
+    off the render thread (never by the constructor), it lives as long as the
+    plugin and is joined by its destructor.
+
+    Up to 0.1.0 every Roll started a thread of its own (std::async), and a
+    press while a throw was still being planned left the old one running to
+    its next cancellation poll beside the new one: a thread per press, and
+    thread creation -- which can throw into the host's render call -- on every
+    one. Now there is one, and one job slot: a new request takes the place of
+    one still queued and cancels the one being planned, whose plan is then
+    dropped. The render thread never waits on it; it takes a finished plan when
+    there is one.
+*/
+class PlanWorker
+{
+public:
+	PlanWorker() = default;
+	~PlanWorker();
+	PlanWorker( const PlanWorker& )            = delete;
+	PlanWorker& operator=( const PlanWorker& ) = delete;
+
+	/// Plan `request` on the worker, starting it if this is the first. Returns
+	/// the job's ticket, or 0 if there is no worker (the thread would not
+	/// start): plan on the caller's thread instead.
+	uint64_t Submit( const roll::Request& request );
+	/// Drop whatever is queued or being planned.
+	void Cancel();
+	/// The plan for `ticket`, if it has finished. Never waits for one.
+	bool Take( uint64_t ticket, roll::Plan& out );
+	/// Cancel, stop and join. Safe to call more than once.
+	void Stop();
+
+	int ThreadsStarted() const
+	{
+		return threadsStarted;
+	}
+
+private:
+	void Run();
+
+	std::mutex mutex;
+	std::condition_variable wake;
+	std::thread thread;
+	std::atomic< bool > cancel { false };///< the job being planned: give up
+	bool stopping        = false;
+	bool queued          = false;
+	roll::Request request;
+	uint64_t queuedTicket = 0, nextTicket = 0;
+	bool done            = false;
+	uint64_t doneTicket  = 0;
+	roll::Plan result;
+	int threadsStarted = 0;
+};
+
 /**
     The plugin: the source (dice on a table, or on nothing) and, with
     `isEffect`, the Over effect (the same, over the clip, which can also be the
@@ -67,6 +123,22 @@ public:
 	{
 		clockScale = scale;
 	}
+	/// Drive the wall clock the unit vote and the fallback read, in seconds
+	/// (negative: the real one), so a harness can send milliseconds as Resolume
+	/// does and have them voted on deterministically.
+	void SetWallClockForTest( double seconds )
+	{
+		wallOverride = seconds;
+	}
+	double ClockScale() const
+	{
+		return clockScale;
+	}
+	/// Draws taken as the last instant drawn again (preview, output, thumbnails).
+	int RepeatDrawsForTest() const
+	{
+		return repeatDraws;
+	}
 	/// The negative controls' wrong models, copied into every request.
 	roll::Request& TestFlags()
 	{
@@ -107,6 +179,16 @@ public:
 	{
 		return rollsStarted;
 	}
+	/// Threads the planner has started: one at most, and none before a roll.
+	int PlannerThreadsForTest() const
+	{
+		return worker.ThreadsStarted();
+	}
+	/// A throw asked for and not yet showing (planning on the worker).
+	bool PlanPendingForTest() const
+	{
+		return pendingTicket != 0;
+	}
 	geo::DieType Die() const;
 	int Count() const;
 	/// Lay out a candidate number in a slot exactly as the plugin would.
@@ -137,7 +219,8 @@ public:
 	}
 
 private:
-	void UpdateClock();
+	bool IsRepeatDraw( double wallNow );
+	void UpdateClock( double wallNow );
 	void Tick( double dt );
 	roll::Request MakeRequest() const;
 	void StartRoll();
@@ -147,7 +230,7 @@ private:
 	void UploadAtlas();
 	void UploadPicture();
 	void BuildCamera( int width, int height );
-	void ReapAbandoned( bool wait );
+	void AdoptPlan( roll::Plan&& next );
 
 	const bool isEffect;
 	float params[ PT_COUNT_ALL ] = {};
@@ -161,6 +244,9 @@ private:
 	double clockScale = 0.0;
 	int secondsVotes = 0, millisVotes = 0;
 	double now = 0.0, lastNow = -1.0;
+	double wallOverride = -1.0;
+	int repeatRun = 0, repeatDraws = 0;
+	bool counted = false;///< a draw has been counted (not taken as a repeat) yet
 	double clock = 0.0;///< seconds of plugin time, monotonic, frame-relative
 
 	//Rolling.
@@ -176,10 +262,8 @@ private:
 	bool laidOut            = false;
 	int layoutDie = -1, layoutCount = -1;
 	float layoutResult = -1.0f, layoutTotal = -1.0f, layoutSeed = -1.0f;///< what the resting layout shows
-	std::future< roll::Plan > pending;
-	std::shared_ptr< std::atomic< bool > > pendingCancel;
-	std::vector< std::future< roll::Plan > > abandoned;
-	std::vector< std::shared_ptr< std::atomic< bool > > > abandonedCancel;
+	PlanWorker worker;
+	uint64_t pendingTicket = 0;///< the worker's job whose plan is wanted next; 0 for none
 	roll::Request testFlags;
 	bool flat = false;
 

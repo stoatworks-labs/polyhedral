@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.15)
 
 project(Polyhedral
-    VERSION 0.1.0
+    VERSION 0.1.1
     LANGUAGES CXX
 )
 
@@ -82,12 +82,21 @@ add_library(polyhedral_core OBJECT
     source/Shaders.cpp
     source/Dice.h
     source/Dice.cpp
+    source/ArenaPresets.h
+    source/ArenaPresets.cpp
 )
 
 target_include_directories(polyhedral_core PUBLIC source external/stb)
 target_link_libraries(polyhedral_core PUBLIC ffgl::sdk)
 target_compile_definitions(polyhedral_core PUBLIC POLYHEDRAL_VERSION="${PROJECT_VERSION}")
 set_target_properties(polyhedral_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Arena-native presets (presets/arena/**.xml, built by arena_presets.py),
+# written into Resolume's preset folder on first load under a ledger keyed by
+# PY01. See source/ArenaPresets.h.
+# Anywhere but Resolume it writes nothing.
+include(cmake/ArenaPresets.cmake)
+arena_presets_embed(polyhedral_core "${CMAKE_CURRENT_SOURCE_DIR}/presets/arena" PY01)
 
 # The physics runs a few thousand steps per throw on a worker; -O2 is what it is
 # measured at, whatever the build type says.

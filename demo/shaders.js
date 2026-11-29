@@ -789,18 +789,23 @@ void main()
 	else
 		acc = trace( CamPos, centre );
 
-	//Linear to display, on straight colour; then premultiplied again.
+	//Linear to display, on straight colour.
 	vec3 straight = acc.a > 1e-6 ? acc.rgb / acc.a : vec3( 0.0 );
-	straight      = pow( shoulder( max( straight, 0.0 ) ), vec3( 1.0 / 2.2 ) );
-	vec4 dice     = vec4( clamp( straight, 0.0, 1.0 ) * acc.a, acc.a );
+	straight      = clamp( pow( shoulder( max( straight, 0.0 ) ), vec3( 1.0 / 2.2 ) ), 0.0, 1.0 );
 
+	//The effect's clip comes in premultiplied and goes out premultiplied: the
+	//dice, premultiplied, over it. A SOURCE's output Resolume reads as
+	//STRAIGHT alpha, so the source writes the straight colour: premultiplied,
+	//a die's antialiased edge over Table None (and the wireframe's glow) came
+	//out darkened by its coverage twice, a dark fringe.
 	if( IsEffect == 1 )
 	{
+		vec4 dice  = vec4( straight * acc.a, acc.a );
 		vec4 under = texture( Clip, uv * ClipScale );
 		vec4 over  = dice + under * ( 1.0 - dice.a );
 		fragColour = mix( under, over, Mix );
 	}
 	else
-		fragColour = dice;
+		fragColour = vec4( straight, acc.a );
 }
 `;

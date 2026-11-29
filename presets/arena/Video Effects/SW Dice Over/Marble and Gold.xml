@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Preset name="Marble and Gold" uniqueId="PY02" className="SW Dice Over">
+  <versionInfo name="Resolume Arena" majorVersion="7" minorVersion="29" microVersion="0" revision="33052"/>
+  <RenderPass name="SW Dice Over" type="DryWetEffect" uniqueTypeId="PY02" uniqueId="4500197115430" baseType="DryWetEffect">
+    <Params name="Params">
+    </Params>
+    <RenderPass name="SW Dice Over" type="FFGLEffect" uniqueTypeId="PY02" uniqueId="9147963622428" baseType="Effect" dwType="Effect">
+      <Params name="Params">
+        <ParamChoice name="Throw" T="FLOAT" default="5" value="5" storeChoices="0"/>
+        <ParamRange name="Spin" T="DOUBLE" default="0.5" value="0.5">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Bounce" T="DOUBLE" default="0.5714285969734192" value="0.5714">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamChoice name="Texture" T="FLOAT" default="1" value="1" storeChoices="0"/>
+        <ParamRange name="Colour" T="DOUBLE" default="0.550000011920929" value="0.55">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Colour_Green" T="DOUBLE" default="0.05000000074505806" value="0.05">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Colour_Blue" T="DOUBLE" default="0.07999999821186066" value="0.08">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Second Colour" T="DOUBLE" default="0.949999988079071" value="0.95">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Second_Green" T="DOUBLE" default="0.8600000143051147" value="0.86">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Second_Blue" T="DOUBLE" default="0.699999988079071" value="0.7">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Gloss" T="DOUBLE" default="0.699999988079071" value="0.7">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Edge" T="DOUBLE" default="0.4000000059604645" value="0.4">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Line Width" T="DOUBLE" default="0.30000001192092896" value="0.3">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Number Size" T="DOUBLE" default="0.550000011920929" value="0.55">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Weight" T="DOUBLE" default="0.5" value="0.5">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Ink" T="DOUBLE" default="1" value="1">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Ink_Green" T="DOUBLE" default="0.800000011920929" value="0.8">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Ink_Blue" T="DOUBLE" default="0.3199999928474426" value="0.32">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamChoice name="Number Style" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamChoice name="Mark 6 and 9" T="FLOAT" default="2" value="2" storeChoices="0"/>
+        <ParamChoice name="D6 Faces" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamRange name="Light Angle" T="DOUBLE" default="0.5" value="0.5">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Shadow" T="DOUBLE" default="0.6000000238418579" value="0.6">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamChoice name="Table" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamRange name="Table Colour" T="DOUBLE" default="0.05000000074505806" value="0.05">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Table_Green" T="DOUBLE" default="0.25999999046325684" value="0.26">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Table_Blue" T="DOUBLE" default="0.14000000059604645" value="0.14">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+      </Params>
+      <FFGLPlugin name="FFGLPlugin" uniqueId="PY02"/>
+    </RenderPass>
+  </RenderPass>
+</Preset>
