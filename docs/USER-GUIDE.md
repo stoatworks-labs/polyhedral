@@ -25,7 +25,7 @@ Rendered by the plugin's offline harness rather than captured from Resolume.*
 > still on a test picture, never watched moving. The fleet's own test host, `oxbow`, has run
 > 120 frames through each plugin. On Windows, a build of v0.1.0 loads, registers and renders in
 > Resolume Arena 7.27.1 with every control as declared, but on software rendering with no GPU.
-> v0.1.1 on Windows: WINDOWS_PENDING. Try it on a spare layer before you put it in a show.
+> v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded and registered both plugins from the CI build and listed SW Polyhedral, then stopped answering its REST API under the dice's load on that software renderer (no crash was recorded; Arena stayed up), so the controls, pictures and presets of v0.1.1 are proven on macOS only. Try it on a spare layer before you put it in a show.
 >
 > This codebase was created with AI assistance, directed and reviewed by a human author.
 
@@ -410,7 +410,7 @@ watched moving.
   controls by hand or thrown the dice on a Mac. How the groups present in the inspector, the
   clock's unit in a real session, and the order in which a composition restores Font and Font
   Name are untested there. The v0.1.1 fixes are proven by the harness, not in Resolume.
-  v0.1.1 on Windows: WINDOWS_PENDING.
+  v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded and registered both plugins from the CI build and listed SW Polyhedral, then stopped answering its REST API under the dice's load on that software renderer (no crash was recorded; Arena stayed up), so the controls, pictures and presets of v0.1.1 are proven on macOS only.
 - **Moving Size or Camera Angle after a throw** leaves the thrown dice where the old framing's
   walls put them until the next Roll (see the Scene group). Not fixed in v0.1.1.
 - **Fonts travelling by name rests on Knockout's test, not Polyhedral's.** Knockout gives its

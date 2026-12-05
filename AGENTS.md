@@ -7,7 +7,7 @@ Public at github.com/stoatworks-labs/polyhedral, released at **v0.1.0** on
 2026-10-04. **v0.1.1** adds fonts by name, Arena-native presets (five per plugin,
 below) and the fixes under "Resolume's habits, found for v0.1.1" in the traps. On
 macOS Resolume has only driven it through its REST API (the presets).
-v0.1.1 on Windows: WINDOWS_PENDING.
+v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded and registered both plugins from the CI build and listed SW Polyhedral, then stopped answering its REST API under the dice's load on that software renderer (no crash was recorded; Arena stayed up), so the controls, pictures and presets of v0.1.1 are proven on macOS only.
 
 ## The idea
 
@@ -540,5 +540,5 @@ bundles carry all ten and the first instance of either writes them.
 
 In Resolume on macOS, only driven through Arena's REST API (the presets, above);
 on Windows only the fleet's Arena gate for v0.1.0, on software rendering (see
-the README's Status); v0.1.1 on Windows: WINDOWS_PENDING. No Preset control, no
+the README's Status); v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded and registered both plugins from the CI build and listed SW Polyhedral, then stopped answering its REST API under the dice's load on that software renderer (no crash was recorded; Arena stayed up), so the controls, pictures and presets of v0.1.1 are proven on macOS only. No Preset control, no
 OpenFX port.

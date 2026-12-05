@@ -186,7 +186,7 @@ the label layout or the data texture's rows.
   7.29, all ten presets listed and recalled exactly (`arena_presets.py check`)
   and drawn as stills (`shots`), never checked moving. On Windows, v0.1.0 was
   gated in Arena 7.27.1 on software rendering only (plugin-bench
-  `arena/expect/polyhedral.json`); v0.1.1 on Windows: WINDOWS_PENDING. No
+  `arena/expect/polyhedral.json`); v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded and registered both plugins from the CI build and listed SW Polyhedral, then stopped answering its REST API under the dice's load on that software renderer (no crash was recorded; Arena stayed up), so the controls, pictures and presets of v0.1.1 are proven on macOS only. No
   OpenFX port, no Preset control (the presets are Arena-only).
 - **Known, not fixed in v0.1.1**: Size or Camera Angle moved after a throw
   reframes the table while the thrown dice keep the old framing's walls until

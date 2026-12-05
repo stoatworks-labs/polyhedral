@@ -5,7 +5,7 @@
 > driven through Arena's REST API: v0.1.1 loads both plugins in Arena 7.29, and their ten
 > presets are listed, recalled exactly and drawn there as stills on a test picture, never
 > watched moving. On Windows a build of v0.1.0 loads, registers and renders in Resolume Arena
-> 7.27.1, but on software rendering with no GPU; v0.1.1 on Windows: WINDOWS_PENDING.
+> 7.27.1, but on software rendering with no GPU; v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded and registered both plugins from the CI build and listed SW Polyhedral, then stopped answering its REST API under the dice's load on that software renderer (no crash was recorded; Arena stayed up), so the controls, pictures and presets of v0.1.1 are proven on macOS only.
 > Everything else is measured by an offline harness that drives the real plugin classes in a
 > headless GL context. The full rundown, and the list of things I haven't tried yet, is under
 > [Status](#status).
@@ -259,7 +259,7 @@ Time, Interval, Throw, Spin and Bounce act only during a throw, and the gate nev
 presses Roll. On llvmpipe the first instance after Arena starts holds Arena's REST
 API for about 50 s, most likely the shader being compiled in software; I haven't
 timed a GPU's compiler. Software rendering says nothing about a GPU or about
-speed. v0.1.1 on Windows: WINDOWS_PENDING.
+speed. v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded and registered both plugins from the CI build and listed SW Polyhedral, then stopped answering its REST API under the dice's load on that software renderer (no crash was recorded; Arena stayed up), so the controls, pictures and presets of v0.1.1 are proven on macOS only.
 
 What's measured, on this Mac:
 
@@ -303,7 +303,7 @@ What **isn't** verified yet:
 
 - **In Resolume, only driven through Arena's REST API.** On macOS, v0.1.1 loads in
   Arena 7.29 and its presets list, recall and draw as stills; on Windows, v0.1.0 ran
-  only on software rendering (v0.1.1 on Windows: WINDOWS_PENDING). Nothing here has
+  only on software rendering (v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded and registered both plugins from the CI build and listed SW Polyhedral, then stopped answering its REST API under the dice's load on that software renderer (no crash was recorded; Arena stayed up), so the controls, pictures and presets of v0.1.1 are proven on macOS only). Nothing here has
   met Arena's clock through a real throw, the order Arena restores parameters in
   from a saved composition, or any real GPU but mine. The v0.1.1 fixes are proven by
   the harness against what Arena does, not watched in Arena.
